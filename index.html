@@ -217,6 +217,8 @@ input[type=tel], input[type=file] { width: 100%; padding: 11px 14px; font-size: 
 .motivo.err, .aviso.err { background: #eee3d3; border-color: #cdb48f; color: #7a2e1f; }
 .btn.peligro { color: #7a2e1f; border-color: #cdb48f; } .btn.peligro:hover { background: #eee3d3; }
 :root { --error: #7a2e1f; }
+.lrec { display: grid; grid-template-columns: 1fr 84px 36px; gap: 8px; margin-bottom: 10px; align-items: center; } .cerrar-l { background: none; border: 0; font-size: 1.3rem; color: var(--text-muted); cursor: pointer; min-height: 40px; }
+.uso { display: grid; grid-template-columns: 1fr 90px; gap: 12px; align-items: center; margin: 12px 0; } .uso small { display: block; opacity: .7; font-size: .8rem; } .uso input { text-align: right; }
 .actualiza { text-align: center; margin-bottom: -8px; }
 .hoja .panel h3 { margin-top: 0; }
 .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -258,6 +260,7 @@ async function api(accion, datos) {
   try { const r = await fetch(API_URL, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ idToken: S.token, accion, datos: datos || {} }) }); j = await r.json(); }
   catch (e) { throw new Error('No hubo respuesta del servidor. Revise su conexión y vuelva a intentar.'); }
   if (!j.ok) { if (/Sesión|Token|Sin sesión/i.test(j.error)) salir(true); throw new Error(j.error); }
+  if (/^(guardar|autorizar|rechazar|deshacer|ajustar|auditar|reclamar|cancelar|registrar)/.test(accion)) S.ya = {};
   return j.data;
 }
 /** Todo botón que trabaja se ve trabajando y no admite doble toque. */
@@ -286,8 +289,8 @@ async function entrar(tok) {
 function salir(v) { S.token = null; S.yo = null; S.ya = {}; try { sessionStorage.removeItem('com_tok'); } catch (e) { } cerrar(); if (window.google && google.accounts) google.accounts.id.disableAutoSelect(); pintarLogin(v ? 'Tu sesión venció. Vuelve a entrar.' : ''); }
 
 /* ---------- Estructura ---------- */
-const VISTAS = { mias: 'Mis comisiones', registrar: 'Registrar', registros: 'Registros', reclamar: 'Reclamar', autorizar: 'Por autorizar', todas: 'Historial', posibles: 'Según cobros', reglas: 'Reglas', costos: 'Costos', acceso: 'Accesos' };
-const tabs = () => S.yo.dir ? ['autorizar', 'registros', 'todas', 'posibles', 'reglas', 'costos', 'acceso'] : ['mias', 'registrar', 'reclamar'];
+const VISTAS = { mias: 'Mis comisiones', registrar: 'Registrar', registros: 'Registros', reclamar: 'Reclamar', autorizar: 'Por autorizar', todas: 'Historial', posibles: 'Según cobros', reglas: 'Reglas', productos: 'Productos', costos: 'Costos', acceso: 'Accesos' };
+const tabs = () => S.yo.dir ? ['autorizar', 'registros', 'todas', 'posibles', 'reglas', 'productos', 'costos', 'acceso'] : ['mias', 'registrar', 'reclamar'];
 function marco(c) {
   $('#app').innerHTML = `<header class="topbar"><span class="email">${esc(S.yo.email)}</span><span class="sep">·</span>
     ${tabs().map(k => `<button class="salir ${S.vista === k ? 'on' : ''}" onclick="irA('${k}')">${VISTAS[k].toLowerCase()}</button>`).join('')}
@@ -299,7 +302,7 @@ const cab = (ey, h, sub) => `<div class="vhead"><div><div class="eyebrow">${ey}<
 function irA(v) { S.vista = v; S.filtro = ''; S.bt = ''; cargar(); }
 let turno = 0;
 async function cargar(callado) {
-  const t = ++turno, v = S.vista, k = ['reglas', 'costos', 'acceso'].includes(v) ? 'aj' : v === 'registros' || v === 'registrar' ? 'reg' : v === 'autorizar' || v === 'todas' ? 'todas' : v === 'posibles' ? 'pos' : 'mias';
+  const t = ++turno, v = S.vista, k = ['reglas', 'productos', 'costos', 'acceso'].includes(v) ? 'aj' : v === 'registros' || v === 'registrar' ? 'reg' : v === 'autorizar' || v === 'todas' ? 'todas' : v === 'posibles' ? 'pos' : 'mias';
   // Lo ya visto aparece al instante y se actualiza por detrás.
   const visto = !callado && S.ya[k]; if (visto) { pintar(); if (k === 'aj') return; $('main').insertAdjacentHTML('afterbegin', '<div class="muted actualiza"><span class="gira"></span>Actualizando…</div>'); }
   else if (!callado) marco('<div class="vacio"><span class="gira"></span>Cargando…</div>');
@@ -308,12 +311,12 @@ async function cargar(callado) {
     if (v === 'autorizar' || v === 'todas') { const x = await api('todas'); if (t !== turno) return; S.todas = x; }
     if (v === 'registrar' || v === 'registros') { const x = await api('gestiones'); if (t !== turno) return; S.reg = x; }
     if (v === 'posibles') { const x = await api('posibles', S.rango); if (t !== turno) return; S.pos = x; }
-    if (['reglas', 'costos', 'acceso'].includes(v)) { const x = await api('ajustes'); if (t !== turno) return; S.aj = x; }
+    if (['reglas', 'productos', 'costos', 'acceso'].includes(v)) { const x = await api('ajustes'); if (t !== turno) return; S.aj = x; }
     S.ya[k] = 1; const ac = document.activeElement, ocupado = visto && ((v === 'registrar' && S.nr && S.nr.modo) || (ac && /INPUT|TEXTAREA|SELECT/.test(ac.tagName) && ac.closest('main')));
     if (ocupado) { const z = $('.actualiza'); if (z) z.remove(); } else pintar();
   } catch (e) { if (visto) { const z = $('.actualiza'); if (z) z.remove(); toast(e.message, true); } else if (t === turno && S.yo) marco(`<div class="aviso err">${esc(e.message)}</div><div class="acciones" style="justify-content:center"><button class="btn sec" onclick="cargar()">Reintentar</button></div>`); }
 }
-function pintar() { ({ mias: vMias, reclamar: vReclamar, registrar: vRegistrar, registros: vRegistros, autorizar: vAutorizar, todas: vTodas, posibles: vPosibles, reglas: vReglas, costos: vCostos, acceso: vAcceso })[S.vista](); }
+function pintar() { ({ mias: vMias, reclamar: vReclamar, registrar: vRegistrar, registros: vRegistros, autorizar: vAutorizar, todas: vTodas, posibles: vPosibles, reglas: vReglas, productos: vProductos, costos: vCostos, acceso: vAcceso })[S.vista](); }
 const chips = (o) => `<div class="chips">${o.map(([k, n, c]) => `<button class="chip ${S.filtro === k ? 'on' : ''}" onclick="S.filtro='${k}';pintar()">${esc(n)} · ${c}</button>`).join('')}</div>`;
 const suma = a => a.reduce((s, x) => s + (x.monto || 0), 0);
 
@@ -441,15 +444,17 @@ function ver(id, x) {
     ${p && vta ? `<div class="panel" style="margin-top:18px"><h3>Confirmar con la paciente</h3><div class="muted">Pregúntele usted o alguien que no gane esta comisión.</div><p style="margin:10px 0">${esc(pregunta(x))}</p><div class="acciones" style="margin-top:0">${x.wa ? `<a class="btn sec mini" target="_blank" rel="noopener" href="https://wa.me/${esc(x.wa)}?text=${encodeURIComponent(pregunta(x))}">Abrir WhatsApp</a>` : '<span class="muted">Sin teléfono en la base</span>'}</div>
       <div class="campo" style="margin:16px 0 0"><label for="aud">¿Qué contestó?</label><select id="aud" onchange="audita(this)"><option value="" ${['CONFIRMA', 'NIEGA', 'SIN_RESPUESTA'].includes(x.auditoria) ? '' : 'selected'} disabled>${x.auditoria === 'Pendiente' ? 'Pendiente de preguntar' : 'No se le ha preguntado'}</option>${[['CONFIRMA', 'Sí fue así'], ['NIEGA', 'No fue así'], ['SIN_RESPUESTA', 'No contestó']].map(([k, n]) => `<option value="${k}" ${x.auditoria === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>` : ''}
     ${trat ? `<div class="controles">${x.escenario !== 'CIRUGIA' ? `<div class="ctrl"><div>Esquema<small>Aplica a todas las solicitudes de esta venta</small></div><select style="width:240px" onchange="ajusta(this,{escenario:this.value})">${['CABINA', 'DOCTORA', 'DELEGADO'].map(k => `<option value="${k}" ${x.escenario === k ? 'selected' : ''}>${S.yo.escenarios[k]}</option>`).join('')}</select></div>` : ''}
-      <div class="ctrl"><div>Costo a descontar<small>${c && c.costo !== null ? 'Viene de ' + (c.origen === 'tabla' ? 'la tabla' : 'dirección') : 'Falta capturarlo'}</small></div><div style="display:flex;gap:8px;align-items:center"><input type="text" inputmode="decimal" id="costo" style="width:110px" value="${c && c.costo !== null ? c.costo : ''}" placeholder="$"><button class="btn sec mini" onclick="ajustaCosto(this)">Aplicar</button></div></div>
-      <div class="ctrl"><div>Guardar ese costo en la tabla<small>Se usará en los siguientes iguales</small></div><button class="switch on" id="gt" aria-label="Guardar costo en la tabla" onclick="this.classList.toggle('on')"></button></div></div>` : ''}
+      <div class="ctrl"><div>Costo a descontar<small>${c && c.costo !== null ? 'Viene de ' + ({ tabla: 'la tabla', receta: 'productos y kit', combo: 'la suma del combo' }[c.origen] || 'dirección') : 'Falta capturarlo'}</small></div><div style="display:flex;gap:8px;align-items:center"><input type="text" inputmode="decimal" id="costo" style="width:110px" value="${c && c.costo !== null ? c.costo : ''}" placeholder="$"><button class="btn sec mini" onclick="ajustaCosto(this)">Aplicar</button></div></div>
+      ${c && c.partes && c.partes.length && ['receta', 'combo'].includes(c.origen) ? `<div class="ctrl" style="display:block"><div>Lo que se usó<small>Cambie la cantidad si fue distinta: vale para todas las comisiones de esta venta</small></div>${c.partes.map((q, i) => `<div class="uso"><span>${esc(q.nombre)}<small>${q.unitario == null ? 'falta precio' : mx(q.unitario) + (q.unidad ? ' por ' + esc(q.unidad) : '')}</small></span><input type="text" inputmode="decimal" aria-label="Cantidad de ${esc(q.nombre)}" data-u="${q.unitario ?? ''}" value="${q.cantidad}"></div>`).join('')}<button class="btn sec mini" onclick="ajustaUso(this)">Recalcular</button></div>` : ''}
+      ${c && ['tabla', 'falta'].includes(c.origen) ? `<div class="ctrl"><div>Guardar ese costo en la tabla<small>Se usará en los siguientes iguales</small></div><button class="switch on" id="gt" aria-label="Guardar costo en la tabla" onclick="this.classList.toggle('on')"></button></div>` : ''}${c && c.origen === 'dirección' && x.costoManual !== '' ? `<button class="link" onclick="trabaja(this,'Regresando…',()=>ajusta($('#costo'),{costo:''}))">Volver al costo estándar</button>` : ''}</div>` : ''}
     <div class="desglose">${x.lineas.map(l => `<div><span>${esc(l[0])}</span><span>${mx(l[1])}</span></div>`).join('')}<div class="tot"><span>Comisión</span><span>${x.monto == null ? 'Por calcular' : mx(x.monto)}</span></div></div>
     ${p && np ? `<div class="campo" style="margin-top:18px"><label for="exc">Falta prueba. Si aun así la paga, escriba por qué</label><textarea id="exc" rows="2" maxlength="300"></textarea></div>` : ''}
     <div class="acciones">${p ? `<button class="btn" ${nivel(x) === 'err' || !(x.monto > 0) ? 'disabled' : ''} onclick="autoriza(this)">${np ? 'Pagar como excepción' : 'Autorizar'} ${x.monto > 0 ? mx(x.monto) : ''}</button><button class="btn peligro" onclick="$('#rech').style.display='block';$('#mot').focus()">Rechazar</button>` : ['Autorizada', 'En_nomina', 'Rechazada'].includes(x.estado) ? '<button class="btn sec" onclick="deshace(this)">Regresar a por autorizar</button>' : ''}</div>
     <div id="rech" style="display:none;margin-top:18px"><label for="mot">Motivo (ella lo va a leer)</label><textarea id="mot" rows="3" maxlength="300"></textarea><div class="acciones"><button class="btn peligro" onclick="rechaza(this)">Confirmar rechazo</button></div></div>`);
 }
 async function ajusta(el, d) { el.disabled = true; $('.desglose').classList.add('cargando'); try { const x = await api('ajustar', { id: S.det.id, ...d }); S.todas = d.escenario ? await api('todas') : S.todas.map(y => y.id === x.id ? x : y); pintar(); ver(x.id, x); toast('Recalculado'); } catch (e) { toast(e.message, true); ver(S.det.id, S.det); } }
-const ajustaCosto = b => trabaja(b, 'Aplicando…', () => ajusta($('#costo'), { costo: $('#costo').value, guardar: $('#gt').classList.contains('on') }));
+const ajustaCosto = b => trabaja(b, 'Aplicando…', () => ajusta($('#costo'), { costo: $('#costo').value, guardar: !!$('#gt') && $('#gt').classList.contains('on') }));
+const ajustaUso = b => trabaja(b, 'Recalculando…', async () => { let t = 0; for (const i of document.querySelectorAll('.uso input')) { const q = Number(i.value.replace(/,/g, '')); if (i.value.trim() === '' || !(q >= 0)) throw new Error('Revise las cantidades'); if (i.dataset.u === '') { if (q > 0) throw new Error('Falta un precio en Productos'); continue; } t += q * Number(i.dataset.u); } await ajusta($('#costo'), { costo: t.toFixed(2) }); });
 const pregunta = x => `Hola, le escribimos del consultorio del Dr. Miguel Soto para mejorar nuestro servicio. Sobre su tratamiento más reciente con nosotros: ` + (x.rol === 'PROSPECTA' ? '¿alguien del equipo la invitó o se lo ofreció, o usted nos buscó?' : '¿alguien del equipo le dio seguimiento antes de que se decidiera, o usted ya lo tenía decidido?');
 const abreCap = b => trabaja(b, 'Abriendo…', async () => { const id = S.det.id, x = await api('captura', { id: S.det.registro.id }); if (S.det.id !== id) return; S.visto = `<img class="capt" src="${x.imagen}" alt="Captura de la conversación">`; $('#cap').innerHTML = S.visto; });
 async function audita(el) { el.disabled = true; try { const x = await api('auditar', { id: S.det.id, resultado: el.value }); S.todas = S.todas.map(y => y.id === x.id ? x : y); pintar(); ver(x.id, x); toast('Respuesta guardada'); } catch (e) { toast(e.message, true); ver(S.det.id, S.det); } }
@@ -474,11 +479,49 @@ function vCostos() {
   const q = S.bt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), T = S.aj.tratamientos, r = T.filter(t => t.revisar);
   if (S.filtro !== 'todos' && S.filtro !== 'rev') S.filtro = 'rev';
   const l = (S.filtro === 'rev' ? r : T).filter(t => (t.nombre + ' ' + t.seccion).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q)).sort((a, b) => (a.seccion !== 'Falta costo') - (b.seccion !== 'Falta costo'));
-  S.lc = l; marco(cab('Dirección', 'Costos', 'Lo que se descuenta del cobro antes de calcular la comisión.') + chips([['rev', 'Por revisar', r.length], ['todos', 'Todos', T.length]]) +
+  S.lc = l; marco(cab('Dirección', 'Costos', 'Costo fijo por tratamiento, para cabina y láser. Los inyectables se calculan en Productos.') + chips([['rev', 'Por revisar', r.length], ['todos', 'Todos', T.length]]) +
     `<div class="campo"><input type="text" id="bt" placeholder="Buscar tratamiento" value="${esc(S.bt)}" oninput="S.bt=this.value;vCostos();const i=$('#bt');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>
     <div class="panel"><table><thead><tr><th>Tratamiento</th><th class="num">Costo</th><th></th></tr></thead><tbody>${l.slice(0, 80).map((t, i) => `<tr><td>${esc(t.nombre)}<div class="muted">${esc(t.seccion)}${t.revisar ? ' · <span class="sinmap">' + esc(t.revisar) + '</span>' : ''}</div></td><td class="num"><input type="text" inputmode="decimal" id="c_${i}" aria-label="Costo de ${esc(t.nombre)}" style="width:110px;text-align:right" value="${esc(t.costo)}" placeholder="$"></td><td style="width:120px"><button class="btn sec mini" onclick="costo(this,${i})">Guardar</button></td></tr>`).join('') || '<tr><td class="vacio">Nada por aquí.</td></tr>'}</tbody></table>${l.length > 80 ? `<div class="muted" style="margin-top:12px">Se muestran 80 de ${l.length}. Use el buscador.</div>` : ''}</div>`);
 }
 const costo = (b, i) => trabaja(b, '…', async () => { await api('guardarCosto', { nombre: S.lc[i].nombre, costo: $('#c_' + i).value }); toast('Costo guardado'); await cargar(true); });
+/* ---------- Productos, kits y recetas ---------- */
+const sinA = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function vProductos() {
+  const P = S.aj.productos, R = S.aj.recetas, usados = new Set(R.map(r => r.clave)), sr = S.aj.tratamientos.filter(t => t.seccion === 'Falta costo' && !usados.has(t.clave));
+  const inc = R.filter(r => r.costo == null || r.revisar), q = sinA(S.bt); if (!['todas', 'inc'].includes(S.filtro)) S.filtro = 'todas';
+  const l = (S.filtro === 'inc' ? inc : R).filter(r => sinA(r.nombre).includes(q)); S.lr = l;
+  const fil = p => `<tr><td>${esc(p.nombre)}<div class="muted">${p.contenido > 1 ? `${esc(p.empaque)} de ${p.contenido} ${esc(p.unidad)}` : 'por ' + esc(p.empaque)}${p.precio != null && p.contenido > 1 ? ' · ' + mx(p.precio / p.contenido) + ' c/u' : ''}${p.nota ? ' · ' + esc(p.nota) : ''}${p.precios.filter(x => x.desde > hoy()).map(x => ` · <b>${mx(x.precio)} desde el ${fe(x.desde)}</b>`).join('')}</div></td><td class="num" style="white-space:nowrap">${p.precio == null ? '<span class="sinmap">Falta</span>' : mx(p.precio)}</td><td style="width:120px"><button class="btn sec mini" onclick="verPrecio('${esc(p.id)}')">${p.precio == null ? 'Poner' : 'Cambiar'}</button></td></tr>`;
+  marco(cab('Dirección', 'Productos', 'Precios redondeados que usa la app para calcular la utilidad. Un precio nuevo sólo aplica a ventas desde su fecha.') +
+    `<div class="kpis"><div class="kpi"><div class="l">Precios que faltan</div><div class="v">${P.filter(p => p.precio == null).length}</div></div><div class="kpi"><div class="l">Tratamientos listos</div><div class="v">${R.filter(r => r.costo != null).length} de ${R.length}</div></div><div class="kpi"><div class="l">Por confirmar</div><div class="v">${R.filter(r => r.revisar).length}</div></div></div>
+    <div class="panel"><h3>Productos</h3><table><tbody>${P.filter(p => p.tipo !== 'KIT').map(fil).join('')}</tbody></table><div class="acciones"><button class="btn sec mini" onclick="nuevoProd()">Agregar producto</button></div></div>
+    <div class="panel"><h3>Kits de aplicación</h3><table><tbody>${P.filter(p => p.tipo === 'KIT').map(fil).join('')}</tbody></table></div>
+    <h3 class="section-label">Qué lleva cada tratamiento</h3>${chips([['todas', 'Todos', R.length], ['inc', 'Por completar', inc.length]])}
+    <div class="campo"><input type="text" id="bt" placeholder="Buscar tratamiento" value="${esc(S.bt)}" oninput="S.bt=this.value;vProductos();const i=$('#bt');i.focus();i.setSelectionRange(i.value.length,i.value.length)"></div>
+    <div class="panel"><table><tbody>${l.map((r, i) => `<tr><td>${esc(r.nombre)}<div class="muted">${r.partes.map(x => { const p = P.find(y => y.id === x.id); return `${x.cantidad === '' ? '¿?' : x.cantidad} ${esc(p ? (p.tipo === 'KIT' ? p.nombre : p.unidad + ' de ' + p.nombre) : x.id)}`; }).join(' + ')}${r.revisar ? ' · <span class="sinmap">' + esc(r.revisar) + '</span>' : ''}</div></td><td class="num" style="white-space:nowrap">${r.costo == null ? '<span class="sinmap">Incompleto</span>' : mx(r.costo)}</td><td style="width:120px"><button class="btn sec mini" onclick="verReceta(S.lr[${i}])">Editar</button></td></tr>`).join('') || '<tr><td class="vacio">Nada por aquí.</td></tr>'}</tbody></table></div>
+    ${sr.length ? `<div class="panel"><h3>Se cobraron y no tienen costo</h3><table><tbody>${sr.map(t => `<tr><td>${esc(t.nombre)}</td><td style="width:120px"><button class="btn sec mini" onclick="verReceta({nombre:this.dataset.n,partes:[]})" data-n="${esc(t.nombre)}">Armar</button></td></tr>`).join('')}</tbody></table><div class="muted" style="margin-top:10px">Si es de cabina o láser, puede ponerle un costo fijo en Costos.</div></div>` : ''}`);
+}
+function verPrecio(id) {
+  const p = S.aj.productos.find(x => x.id === id);
+  abrir(`<div class="eyebrow">${p.tipo === 'KIT' ? 'Kit' : 'Producto'}</div><h2>${esc(p.nombre)}</h2>${p.nota ? `<div class="muted">${esc(p.nota)}</div>` : ''}<div class="panel" style="margin-top:20px">
+    <div class="campo"><label for="pp">Precio ${p.contenido > 1 ? `del ${esc(p.empaque)} de ${p.contenido} ${esc(p.unidad)}` : 'por ' + esc(p.empaque)}</label><input type="text" inputmode="decimal" id="pp" value="${p.precio == null ? '' : p.precio}" placeholder="$"></div>
+    ${p.precios.length ? `<div class="campo"><label for="pd">Vale para ventas desde</label><input type="date" id="pd" value="${hoy()}"></div>` : '<div class="muted">Es el primer precio: valdrá también para las ventas anteriores.</div>'}
+    <div class="acciones"><button class="btn" onclick="guardaPrecio(this,'${esc(id)}')">Guardar precio</button><button class="btn sec" onclick="cerrar()">Volver</button></div></div>
+    ${p.precios.length ? `<div class="panel"><h3>Precios anteriores y programados</h3><table><tbody>${p.precios.slice().reverse().map(x => `<tr><td>Desde el ${fe(x.desde)}</td><td class="num">${mx(x.precio)}</td></tr>`).join('')}</tbody></table></div>` : ''}`);
+}
+const guardaPrecio = (b, id) => trabaja(b, 'Guardando…', async () => { await api('guardarPrecio', { id, precio: $('#pp').value, desde: $('#pd') ? $('#pd').value : (S.aj.config.find(c => c.clave === 'FECHA_INICIO') || {}).valor }); await cargar(true); cerrar(); toast('Precio guardado'); });
+function nuevoProd() {
+  abrir(`<div class="eyebrow">Nuevo</div><h2>Agregar producto</h2><div class="panel" style="margin-top:20px"><div class="campo"><label for="nn">Nombre</label><input type="text" id="nn" maxlength="80"></div><div class="campo"><label for="nt">Tipo</label><select id="nt"><option value="PRODUCTO">Producto</option><option value="KIT">Kit</option></select></div>
+    <div class="campo"><label for="ne">¿En qué viene?</label><input type="text" id="ne" maxlength="30" placeholder="Ej. frasco"></div><div class="campo"><label for="nu">¿En qué se mide?</label><input type="text" id="nu" maxlength="20" placeholder="Ej. mL"></div><div class="campo"><label for="nc">¿Cuántos trae cada empaque?</label><input type="text" inputmode="decimal" id="nc" value="1"></div>
+    <div class="acciones"><button class="btn" onclick="guardaProd(this)">Agregar</button><button class="btn sec" onclick="cerrar()">Volver</button></div></div>`);
+}
+const guardaProd = b => trabaja(b, 'Agregando…', async () => { const id = await api('guardarProducto', { nombre: $('#nn').value, tipo: $('#nt').value, empaque: $('#ne').value, unidad: $('#nu').value, contenido: $('#nc').value }); await cargar(true); toast('Agregado. Falta su precio'); verPrecio(id); });
+const lineaR = (x = {}) => `<div class="lrec"><select aria-label="Producto o kit"><option value="">Elija</option>${S.aj.productos.map(p => `<option value="${esc(p.id)}" ${p.id === x.id ? 'selected' : ''}>${esc(p.nombre)} (${esc(p.unidad)})</option>`).join('')}</select><input type="text" inputmode="decimal" aria-label="Cantidad" value="${x.cantidad ?? ''}" placeholder="Cant."><button class="cerrar-l" aria-label="Quitar" onclick="this.parentNode.remove()">×</button></div>`;
+function verReceta(r) {
+  S.rc = r; abrir(`<div class="eyebrow">Qué lleva</div><h2>${esc(r.nombre)}</h2>${r.revisar ? `<div class="aviso">${esc(r.revisar)}</div>` : ''}<div class="panel" style="margin-top:20px"><div id="lrs">${(r.partes.length ? r.partes : [{}, {}]).map(lineaR).join('')}</div>
+    <button class="link" onclick="$('#lrs').insertAdjacentHTML('beforeend',lineaR())">Agregar otro</button><div class="muted" style="margin-top:12px">Ponga la cantidad normal. Si una paciente llevó mucho más o menos, se ajusta al autorizar.</div>
+    <div class="acciones"><button class="btn" onclick="guardaReceta(this)">Guardar</button><button class="btn sec" onclick="cerrar()">Volver</button></div></div>`);
+}
+const guardaReceta = b => trabaja(b, 'Guardando…', async () => { const partes = [...document.querySelectorAll('.lrec')].map(l => ({ id: $('select', l).value, cantidad: $('input', l).value })); await api('guardarReceta', { nombre: S.rc.nombre, partes }); await cargar(true); cerrar(); toast('Guardado'); });
 function vAcceso() {
   marco(cab('Dirección', 'Accesos', 'Mientras estén apagadas, no pueden entrar.') + `<div class="panel">${S.aj.personas.map(p => `<div class="ctrl"><div>${esc(p.nombre)}<small>${esc(p.email)}</small></div><button class="switch ${p.activo ? 'on' : ''}" aria-label="Acceso de ${esc(p.nombre)}" onclick="acceso(this,'${esc(p.email)}',${!p.activo})"></button></div>`).join('')}</div>`);
 }
